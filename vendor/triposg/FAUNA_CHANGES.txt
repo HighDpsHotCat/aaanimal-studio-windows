@@ -1,0 +1,17 @@
+Upstream: https://github.com/VAST-AI-Research/TripoSG
+Code revision: e84ec38b624eda6b9194d4b0454ccd2af85bc00a
+Model: https://huggingface.co/VAST-AI/TripoSG
+Model revision: 2c1c516d22d58db486a058d98d31bb6177344e06
+
+This is the official revision before the FlashVDM integration. No FlashVDM
+code or diso extension is included. Its original hierarchical decoder runs
+with dense depth 7 and final depth 8 in Fauna Studio. The only source change
+fixes the pipeline step callback to use its existing single image_embeds
+tensor instead of nonexistent dual-encoder variables. Original LICENSE,
+NOTICE, and embedded third-party license
+comments are preserved, including the HunyuanDiT-derived transformer's
+Tencent Hunyuan Community License (2024). Third-party terms still apply.
+The bundled example RMBG scripts are not called; Fauna uses U2Net.
+
+The app uses pretrained weights. It does not train or fine-tune a new model
+on the user's photos or downloaded reference photos.

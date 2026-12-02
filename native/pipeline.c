@@ -42,11 +42,17 @@ int fs_generate(Job *job){
     if(!references_collect(job,directory,input))goto done;
     fs_status(job,L"C에서 피사체 여백·배경을 전처리하는 중");
     if(fs_cancelled(job)||!photo_prepare(&cutout,&normalized,job->error)||!photo_write(prepared,&normalized,job->error))goto done;
-    if(!fs_python(job,L"infer",prepared,raw,log)||fs_cancelled(job)||!mesh_read_raw(raw,&original,job->error))goto done;
+    if(job->volumetric){
+        fs_join(raw,directory,L"inferred-volume.glb");
+        if(!fs_python(job,L"volume",mask,raw,log)||fs_cancelled(job)||!mesh_read_glb(raw,&original,job->error))goto done;
+    }else if(!fs_python(job,L"infer",prepared,raw,log)||fs_cancelled(job)||!mesh_read_raw(raw,&original,job->error))goto done;
     job->original_triangles=original.triangle_count;
     if(!references_complete(job,directory,&original,&colored))goto done;
     if(!references_apply(job,directory,&colored))goto done;
     wchar_t depth_input[FS_PATH],depth_path[FS_PATH];fs_join(depth_input,directory,L"depth-input.rgba");fs_join(depth_path,directory,L"observed-depth.bin");
+    /* The learned closed 3D surface must never be replaced by a two-depth
+     * image relief. Keep this optional legacy stage only in fast mode. */
+    if(!job->volumetric){
     depth_photo.width=cutout.width;depth_photo.height=cutout.height;depth_photo.rgba=malloc((size_t)cutout.width*cutout.height*4);
     if(!depth_photo.rgba){fs_error(job->error,L"깊이 입력 메모리가 부족합니다.");goto done;}
     for(size_t i=0;i<(size_t)cutout.width*cutout.height;i++){const unsigned char *s=cutout.rgba+4*i;unsigned char *d=depth_photo.rgba+4*i;for(int k=0;k<3;k++)d[k]=(unsigned char)((s[k]*s[3]+128*(255-s[3])+127)/255);d[3]=255;}
@@ -56,6 +62,7 @@ int fs_generate(Job *job){
         if(!mesh_observed(job,&cutout,depth_path,&colored,&observed))goto done;
         mesh_free(&colored);colored=observed;memset(&observed,0,sizeof(observed));
     }else{if(fs_cancelled(job))goto done;job->error[0]=0;fs_status(job,L"깊이 보완을 사용할 수 없어 TripoSR 원형을 유지합니다.");}
+    }
     if(!references_volume(job,directory,&cutout,&colored,&observed))goto done;
     mesh_free(&colored);colored=observed;memset(&observed,0,sizeof(observed));
     fs_status(job,L"C에서 눈 무늬를 지우고 각진 로우폴리 면을 만드는 중");
@@ -64,10 +71,12 @@ int fs_generate(Job *job){
     if(result->triangle_count>job->target)fs_status(job,L"귀·주둥이·턱과 발 윤곽에 필요한 면을 유지합니다.");
     char digest[65];if(!sha256(job->input,digest)){fs_error(job->error,L"원본 사진 해시를 계산할 수 없습니다.");goto done;}
     report=cJSON_CreateObject();
-    cJSON_AddStringToObject(report,"application","AAAnimal Studio");cJSON_AddStringToObject(report,"model","stabilityai/TripoSR");
-    cJSON_AddStringToObject(report,"revision","5b521936b01fbe1890f6f9baed0254ab6351c04a");
+    cJSON_AddStringToObject(report,"application","AAAnimal Studio");cJSON_AddStringToObject(report,"model",job->volumetric?"VAST-AI/TripoSG":"stabilityai/TripoSR");
+    cJSON_AddStringToObject(report,"revision",job->volumetric?"2c1c516d22d58db486a058d98d31bb6177344e06":"5b521936b01fbe1890f6f9baed0254ab6351c04a");
+    cJSON_AddBoolToObject(report,"learnedVolumetricGeometry",job->volumetric);
     cJSON_AddStringToObject(report,"inputSha256",digest);
     cJSON_AddStringToObject(report,"geometrySource",job->volume_head?"C volume fusion: source body, registered oblique TripoSR head prior, estimated source-joint legs when supported":(job->observed_surface?"C closed surface: input silhouette and relative depth on observed front, TripoSR rear volume":"TripoSR surface; observed-front reconstruction unavailable"));
+    if(job->volumetric){cJSON_ReplaceItemInObjectCaseSensitive(report,"geometrySource",cJSON_CreateString("Python TripoSG original-photo full 3D surface; optional bounded reference anatomy; no image-depth relief replacement"));cJSON_AddStringToObject(report,"volumetricDetails","volumetric-generation.json");}
     cJSON_AddBoolToObject(report,"referenceHeadVolumeApplied",job->volume_head);cJSON_AddBoolToObject(report,"referenceLegVolumeApplied",job->volume_legs);
     cJSON_AddBoolToObject(report,"referenceVolumeRejected",job->volume_rejected);
     cJSON_AddStringToObject(report,"geometryGuard","source proportions and head/paw preservation before accepting reference fusion");
@@ -78,8 +87,8 @@ int fs_generate(Job *job){
     cJSON_AddNumberToObject(report,"observedPhotoIoUBefore",job->observed_iou_before);
     cJSON_AddNumberToObject(report,"observedPhotoIoUAfter",job->observed_iou_after);
     cJSON_AddNumberToObject(report,"relativeDepthScale",job->observed_depth_scale);
-    cJSON_AddStringToObject(report,"depthModel","depth-anything/Depth-Anything-V2-Small-hf");
-    cJSON_AddStringToObject(report,"depthRevision","5426e4f0f36572d16453bbda7a8389317b1bef99");
+    cJSON_AddStringToObject(report,"depthModel",job->volumetric?"not used":"depth-anything/Depth-Anything-V2-Small-hf");
+    cJSON_AddStringToObject(report,"depthRevision",job->volumetric?"":"5426e4f0f36572d16453bbda7a8389317b1bef99");
     cJSON_AddStringToObject(report,"depthMeaning","relative single-image depth cue, not metric measurement; hidden anatomy remains inferred");
     cJSON_AddBoolToObject(report,"sourceProportionFit",job->body_fit.applied);
     cJSON_AddNumberToObject(report,"sourcePhotoIoUBeforeFit",job->body_fit.silhouette_before);
@@ -146,7 +155,7 @@ int fs_generate(Job *job){
     }
     metadata=cJSON_PrintUnformatted(report);if(!metadata){fs_error(job->error,L"메타데이터 메모리가 부족합니다.");goto done;}
     fs_status(job,L"선택한 형식으로 최종 모델을 저장하는 중");
-    if(job->formats&EXPORT_GLB){fs_join(path,directory,L"original.glb");if(!mesh_write_glb(path,&original,"{\"model\":\"TripoSR\",\"unmodifiedInference\":true}",job->error))goto done;}
+    if(job->formats&EXPORT_GLB){fs_join(path,directory,L"original.glb");if(!mesh_write_glb(path,&original,job->volumetric?"{\"model\":\"TripoSG\",\"unmodifiedInference\":true}":"{\"model\":\"TripoSR\",\"unmodifiedInference\":true}",job->error))goto done;}
     if(job->formats&EXPORT_GLB){fs_join(path,directory,L"completed.glb");if(!mesh_write_glb(path,&colored,"{\"stage\":\"before_faceted_style\",\"finalOutput\":\"model.glb\"}",job->error))goto done;}
     if(!mesh_export(directory,result,job->formats,job->cad_size_mm,metadata,job->cancel,job->error))goto done;
     fs_join(path,directory,L"report.json");FILE *f=_wfopen(path,L"wb");if(!f)goto done;

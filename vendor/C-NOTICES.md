@@ -1,5 +1,11 @@
 # C 버전 외부 소스
 
+## TripoSG / DINOv2 — Python 입체 생성
+
+- 원본 코드: https://github.com/VAST-AI-Research/TripoSG/tree/e84ec38b624eda6b9194d4b0454ccd2af85bc00a
+- 가중치: https://huggingface.co/VAST-AI/TripoSG, 리비전 `2c1c516d22d58db486a058d98d31bb6177344e06`
+- 기존 Python 프로젝트에서 검증한 소스를 복원했습니다. `triposg/LICENSE`, `triposg/NOTICE`, `triposg/FAUNA_CHANGES.txt` 및 각 소스의 제3자 고지를 보존합니다. HunyuanDiT 유래 Transformer의 별도 약관을 포함합니다. 새 학습이나 가중치 수정은 없습니다.
+
 ## cgltf
 
 - 원본: https://github.com/jkuhlmann/cgltf

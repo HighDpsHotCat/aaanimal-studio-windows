@@ -86,7 +86,7 @@ static void generate(App *a,int saving){
     else if(!fs_root(a->job.root)){MessageBoxW(a->window,L"프로젝트 폴더에서 run.cmd로 실행하세요.",L"실행 위치",MB_OK);return;}
     a->saving=saving;a->job.formats=formats;a->job.cad_size_mm=mm;
     a->job.shape_disabled=SendMessage(a->shape,BM_GETCHECK,0,0)!=BST_CHECKED;
-    wcscpy_s(a->job.input,FS_PATH,a->photo_path);a->job.target=FS_FORM_BASE_TRIANGLES;a->job.resolution=SendMessageW(a->quality,CB_GETCURSEL,0,0)==1?320:256;
+    wcscpy_s(a->job.input,FS_PATH,a->photo_path);a->job.target=FS_FORM_BASE_TRIANGLES;a->job.volumetric=SendMessageW(a->quality,CB_GETCURSEL,0,0)==1;a->job.resolution=a->job.volumetric?320:256;
     a->job.cancel=CreateEventW(NULL,TRUE,FALSE,NULL);a->job.context=a;a->job.progress=progress;
     if(!a->job.cancel){mesh_free(&a->job.preview);return;}busy(a,1);SetWindowTextW(a->status,saving?L"현재 모델 저장을 준비하는 중":L"생성을 준비하는 중");
     a->worker=(HANDLE)_beginthreadex(NULL,0,worker,a,0,NULL);
@@ -115,7 +115,7 @@ static LRESULT CALLBACK procedure(HWND w,UINT msg,WPARAM wp,LPARAM lp){
         a->labels[0]=control(a,L"STATIC",L"사진 입력",0,0);a->labels[1]=control(a,L"STATIC",L"모델 스타일 / 품질",0,0);
         a->labels[3]=control(a,L"STATIC",L"3D 미리 보기",0,0);
         a->quality_help=control(a,L"BUTTON",L"?",WS_TABSTOP,QUALITY_HELP);a->format_help=control(a,L"BUTTON",L"?",WS_TABSTOP,FORMAT_HELP);
-        a->shape=control(a,L"BUTTON",L"참고 사진으로 얼굴·다리 보완",WS_TABSTOP|BS_AUTOCHECKBOX,SHAPE);SendMessage(a->shape,BM_SETCHECK,BST_CHECKED,0);
+        a->shape=control(a,L"BUTTON",L"참고 사진으로 형태 보완",WS_TABSTOP|BS_AUTOCHECKBOX,SHAPE);SendMessage(a->shape,BM_SETCHECK,BST_CHECKED,0);
         for(int i=0;i<4;i++)if(i!=2)SendMessage(a->labels[i],WM_SETFONT,(WPARAM)a->heading,TRUE);
         a->labels[4]=control(a,L"STATIC",L"저장 형식",0,0);SendMessage(a->labels[4],WM_SETFONT,(WPARAM)a->heading,TRUE);
         a->labels[5]=control(a,L"STATIC",L"인쇄 크기 · 긴 변 (mm)",0,0);
@@ -126,7 +126,7 @@ static LRESULT CALLBACK procedure(HWND w,UINT msg,WPARAM wp,LPARAM lp){
         a->choose=control(a,L"BUTTON",L"사진 첨부…",WS_TABSTOP,PHOTO);a->example=control(a,L"BUTTON",L"예제 사진",WS_TABSTOP,EXAMPLE);
         a->filename=control(a,L"STATIC",L"JPG · PNG · WEBP",SS_PATHELLIPSIS,0);
         a->style=control(a,L"STATIC",L"로우폴리 · 자동",0,0);
-        a->quality=control(a,L"COMBOBOX",L"",CBS_DROPDOWNLIST|WS_TABSTOP,QUALITY);SendMessage(a->quality,CB_ADDSTRING,0,(LPARAM)L"고품질 · 256");SendMessage(a->quality,CB_ADDSTRING,0,(LPARAM)L"세밀하게 · 320");SendMessage(a->quality,CB_SETCURSEL,1,0);
+        a->quality=control(a,L"COMBOBOX",L"",CBS_DROPDOWNLIST|WS_TABSTOP,QUALITY);SendMessage(a->quality,CB_ADDSTRING,0,(LPARAM)L"빠른 생성");SendMessage(a->quality,CB_ADDSTRING,0,(LPARAM)L"입체 우선");SendMessage(a->quality,CB_SETCURSEL,1,0);
         a->generate=control(a,L"BUTTON",L"3D 생성하기",WS_TABSTOP|BS_DEFPUSHBUTTON,GENERATE);a->cancel=control(a,L"BUTTON",L"작업 취소",WS_TABSTOP,CANCEL);
         a->status=control(a,L"STATIC",L"사진을 선택하세요.",0,0);a->bar=control(a,PROGRESS_CLASSW,L"",PBS_MARQUEE,0);
         a->open=control(a,L"BUTTON",L"GLB 열기…",WS_TABSTOP,OPEN);a->folder=control(a,L"BUTTON",L"저장 폴더 열기",WS_TABSTOP,FOLDER);EnableWindow(a->folder,FALSE);
@@ -139,7 +139,7 @@ static LRESULT CALLBACK procedure(HWND w,UINT msg,WPARAM wp,LPARAM lp){
     case WM_PAINT:{PAINTSTRUCT p;HDC dc=BeginPaint(w,&p);paint(a,dc);EndPaint(w,&p);return 0;}
     case WM_CTLCOLORSTATIC:case WM_CTLCOLORBTN:SetBkColor((HDC)wp,RGB(245,245,245));SetTextColor((HDC)wp,RGB(40,40,40));return (LRESULT)a->background;
     case WM_COMMAND:{int id=LOWORD(wp);
-        if(id==QUALITY_HELP){MessageBoxW(w,L"모든 동물에 같은 각진 로우폴리 스타일을 적용합니다.\n\n면 수는 프로그램이 자동으로 정합니다. 귀·주둥이·턱·발 등 동물의 큰 형태를 살리며 눈 무늬는 지웁니다. 얼굴 위치가 불확실하면 단색 털색을 사용합니다.\n\n품질은 사진에서 형상을 추출하는 정밀도입니다. 높이면 처리 시간이 늘어나며, 최종 스타일은 각진 로우폴리로 유지됩니다.\n\n기존 모델을 다시 저장할 때는 형상을 바꾸지 않습니다.",L"모델 스타일 / 품질 안내",MB_OK|MB_ICONINFORMATION);return 0;}
+        if(id==QUALITY_HELP){MessageBoxW(w,L"모든 동물에 같은 각진 로우폴리 스타일을 적용합니다.\n\n면 수는 프로그램이 자동으로 정합니다. 귀·주둥이·턱·발 등 동물의 큰 형태를 살리며 눈 무늬는 지웁니다. 얼굴 위치가 불확실하면 단색 털색을 사용합니다.\n\n입체 우선: Python TripoSG로 몸통·주둥이·다리의 전체 3D 형상을 생성합니다. NVIDIA GPU가 필요하며 첫 사용 시 모델 약 8 GB를 받습니다. 가려지거나 잘린 부위는 추정입니다.\n\n빠른 생성: 기존 TripoSR 경로이며 CPU에서도 작동합니다. 두 모드 모두 각진 로우폴리로 마무리합니다.\n\n기존 모델을 다시 저장할 때는 형상을 바꾸지 않습니다.",L"모델 스타일 / 품질 안내",MB_OK|MB_ICONINFORMATION);return 0;}
         if(id==FORMAT_HELP){MessageBoxW(w,L"여러 형식을 함께 선택할 수 있습니다.\n\nGLB: 색상과 각진 면 표현을 포함한 3D 파일\nSTL: 색상 없는 3D 프린팅용 삼각형 형상\nSTEP: 색상 없는 삼각형 평면 CAD 솔리드\n3MF: 크기 단위와 표면 색을 포함한 3D 프린팅용 모델\n\nSTL·STEP·3MF는 지정한 긴 변(mm)으로 저장합니다. 3MF는 슬라이서에서 열어 프린터에 맞는 출력 설정을 선택하세요. 색상 출력은 슬라이서·프린터 지원에 따라 달라집니다.\n\n이미 만든 모델도 ‘선택 형식으로 저장’으로 재생성 없이 저장할 수 있습니다.",L"저장 형식 안내",MB_OK|MB_ICONINFORMATION);return 0;}
         if(id==CANCEL&&a->busy){SetEvent(a->job.cancel);SetWindowTextW(a->status,L"작업을 취소하는 중…");EnableWindow(a->cancel,FALSE);return 0;}
         if(id==FOLDER&&a->folder_path[0]){ShellExecuteW(w,L"open",a->folder_path,NULL,NULL,SW_SHOWNORMAL);return 0;}
@@ -156,7 +156,7 @@ static LRESULT CALLBACK procedure(HWND w,UINT msg,WPARAM wp,LPARAM lp){
             if(a->job.formats&EXPORT_GLB)wcscat_s(formats,40,L"GLB ");if(a->job.formats&EXPORT_STL)wcscat_s(formats,40,L"STL ");if(a->job.formats&EXPORT_STEP)wcscat_s(formats,40,L"STEP ");
             if(a->job.formats&EXPORT_3MF)wcscat_s(formats,40,L"3MF ");
             if(a->saving)swprintf_s(text,FS_ERROR,L"현재 모델 · 삼각형 %u개\n%s저장 완료\n재생성 없이 저장했습니다.",a->job.final_triangles,formats);
-            else swprintf_s(text,FS_ERROR,L"%s · 색상 참고 %d장\n%u개 · %s\n%s저장 완료",a->job.species,a->job.reference_count,a->job.final_triangles,a->job.volume_head?(a->job.volume_legs?L"얼굴·다리 입체 보완":L"얼굴 입체 보완"):(a->job.observed_surface?L"사진 윤곽·깊이 보완":(a->job.shape_used?L"참고 뒷면 보완":L"TripoSR 원형")),formats);SetWindowTextW(a->status,text);
+            else swprintf_s(text,FS_ERROR,L"%s · 색상 참고 %d장\n%u개 · %s\n%s저장 완료",a->job.species,a->job.reference_count,a->job.final_triangles,a->job.volumetric?L"전체 입체 형상":a->job.volume_head?(a->job.volume_legs?L"얼굴·다리 입체 보완":L"얼굴 입체 보완"):(a->job.observed_surface?L"사진 윤곽·깊이 보완":(a->job.shape_used?L"참고 뒷면 보완":L"TripoSR 원형")),formats);SetWindowTextW(a->status,text);
         }else{mesh_free(&a->job.preview);SetWindowTextW(a->status,a->job.error);if(wcscmp(a->job.error,L"생성을 취소했습니다."))MessageBoxW(w,a->job.error,L"작업 결과",MB_OK|MB_ICONWARNING);}return 0;}
     case WM_CLOSE:if(a->busy){a->closing=1;SetEvent(a->job.cancel);EnableWindow(w,FALSE);return 0;}DestroyWindow(w);return 0;
     case WM_DESTROY:photo_free(&a->photo);mesh_free(&a->mesh);mesh_free(&a->job.preview);DeleteObject(a->font);DeleteObject(a->title);DeleteObject(a->heading);DeleteObject(a->background);DeleteObject(a->white);PostQuitMessage(0);return 0;

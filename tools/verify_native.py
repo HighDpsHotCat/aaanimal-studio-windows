@@ -18,8 +18,17 @@ def check(directory):
     if 'referenceStatus' in report:
         assert report['referenceStatus'] == ('ready' if len(selected) >= 2 else ('limited' if selected else 'input_only'))
     assert all(r["author"] and r["license"] for r in selected)
-    assert report["model"] == "stabilityai/TripoSR"
-    assert report["revision"] == "5b521936b01fbe1890f6f9baed0254ab6351c04a"
+    if report.get('learnedVolumetricGeometry'):
+        assert report['model'] == 'VAST-AI/TripoSG'
+        assert report['revision'] == '2c1c516d22d58db486a058d98d31bb6177344e06'
+        generation = json.loads((directory/'volumetric-generation.json').read_text(encoding='utf-8'))
+        assert generation['model'] == report['model'] and generation['revision'] == report['revision']
+        assert generation['geometryCondition'] == 'original input photo only'
+        assert not report['observedSurfaceApplied'] and report['depthModel'] == 'not used'
+        assert generation['volumeToBoundingBox'] > 0 and generation['watertight']
+    else:
+        assert report["model"] == "stabilityai/TripoSR"
+        assert report["revision"] == "5b521936b01fbe1890f6f9baed0254ab6351c04a"
     result = {"metadata": report, "meshes": {}}
     automatic = report.get('style') == 'faceted-form-auto-v3'
     if automatic:

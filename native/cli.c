@@ -52,13 +52,14 @@ failed:fwprintf(stderr,L"%s\n",error);mesh_free(&a);mesh_free(&b);return 1;
         else fwprintf(stderr,L"%s\n",j.error[0]?j.error:L"출력 파일이 이미 있거나 입력이 잘못되었습니다.");
         mesh_free(&source);mesh_free(&out);photo_free(&photo);return ok?0:1;
     }
-    Job job={0};job.target=FS_FORM_BASE_TRIANGLES;job.resolution=320;job.progress=progress;job.formats=EXPORT_GLB;job.cad_size_mm=100;
+    Job job={0};job.target=FS_FORM_BASE_TRIANGLES;job.resolution=320;job.progress=progress;job.formats=EXPORT_GLB;job.cad_size_mm=100;job.volumetric=1;
     if(!fs_root(job.root)){fwprintf(stderr,L"프로젝트 루트를 찾지 못했습니다.\n");return 1;}
     for(int i=1;i<argc;i++){
         if(!wcscmp(argv[i],L"--generate"))continue;
         if(!wcscmp(argv[i],L"--no-shape")){job.shape_disabled=1;continue;}
         if(i+1>=argc)goto usage;
-        if(!wcscmp(argv[i],L"--input")){if(!absolute(argv[++i],job.input))goto usage;}
+        if(!wcscmp(argv[i],L"--backend")){const wchar_t *backend=argv[++i];if(wcscmp(backend,L"triposg")&&wcscmp(backend,L"triposr"))goto usage;job.volumetric=!wcscmp(backend,L"triposg");}
+        else if(!wcscmp(argv[i],L"--input")){if(!absolute(argv[++i],job.input))goto usage;}
         else if(!wcscmp(argv[i],L"--output")){if(!absolute(argv[++i],job.output))goto usage;}
         else if(!wcscmp(argv[i],L"--formats")){job.formats=formats_arg(argv[++i]);if(!job.formats)goto usage;}
         else if(!wcscmp(argv[i],L"--size-mm")){wchar_t *end=NULL;job.cad_size_mm=wcstod(argv[++i],&end);if(!end||*end||end==argv[i])goto usage;}
@@ -69,6 +70,7 @@ failed:fwprintf(stderr,L"%s\n",error);mesh_free(&a);mesh_free(&b);return 1;
     int ok=fs_generate(&job);mesh_free(&job.preview);SetConsoleCtrlHandler(interrupt,FALSE);CloseHandle(cancel_event);
     if(!ok){fwprintf(stderr,L"%s\n",job.error);return 1;}wprintf(L"Saved: %s\n",job.result);return 0;
 usage:
+    wprintf(L"Geometry backend: --backend triposg (default, NVIDIA GPU) or --backend triposr (CPU/GPU).\n");
     wprintf(L"fauna-cli --form model.glb --context RESULT_DIRECTORY --photo cutout.rgba NEW_OUTPUT.glb\n");
     wprintf(L"fauna-cli --generate --input photo.jpg [--output NEW_DIRECTORY] [--resolution 320] [--formats glb,stl,step,3mf] [--size-mm 100]\nfauna-cli --export-stl model.glb NEW_OUTPUT.stl [--size-mm 100]\nfauna-cli --export-step model.glb NEW_OUTPUT.step [--size-mm 100]\nfauna-cli --export-3mf model.glb NEW_OUTPUT.3mf [--size-mm 100]\nfauna-cli --inspect model.glb\nfauna-cli --surface model.glb --target 20000 NEW_OUTPUT.glb\nfauna-cli --lowpoly model.glb --target 1200 NEW_OUTPUT.glb\nfauna-cli --simplify model.glb --target 2400 NEW_OUTPUT.glb\n");return 2;
 }

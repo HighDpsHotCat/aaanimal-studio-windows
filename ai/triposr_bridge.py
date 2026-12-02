@@ -233,12 +233,16 @@ def analyse(args):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("mode", choices=["segment", "infer", "infer-batch", "classify", "analyse", "context", "depth"])
+    parser.add_argument("mode", choices=["segment", "infer", "infer-batch", "classify", "analyse", "context", "depth", "volume"])
     parser.add_argument("--input", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--resolution", type=int, choices=[192, 256, 320], default=256)
     args = parser.parse_args()
     try:
+        if args.mode == "volume":
+            from ai.volumetric import infer as infer_volume
+            infer_volume(args, progress)
+            return 0
         {"segment": segment, "infer": infer, "infer-batch": infer, "classify": classify, "analyse": analyse, "context": context, "depth": depth}[args.mode](args)
     except Exception as error:
         progress(f"{type(error).__name__}: {error}")

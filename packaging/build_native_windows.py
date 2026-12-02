@@ -14,6 +14,7 @@ import struct
 import subprocess
 import sys
 import zipfile
+from email.parser import BytesParser
 
 from packaging.requirements import Requirement
 from packaging.utils import canonicalize_name
@@ -115,7 +116,7 @@ def stage_app(stage):
         shutil.copy2(ROOT / "build/native" / name, stage / name)
     for name in ("classifier.py", "photo_context.py", "model_cache.py", "README.md"):
         shutil.copy2(ROOT / name, stage / name)
-    for name in ("ai", "docs", "vendor/triposr", "vendor/cgltf", "vendor/cjson", "vendor/depth-anything-v2", "vendor/rtmpose"):
+    for name in ("ai", "docs", "vendor/triposr", "vendor/cgltf", "vendor/cjson", "vendor/depth-anything-v2", "vendor/rtmpose", "vendor/triposg"):
         for path in tree(ROOT / name):
             target = stage / path.relative_to(ROOT)
             target.parent.mkdir(parents=True, exist_ok=True)
@@ -126,16 +127,34 @@ def stage_app(stage):
         shutil.copy2(ROOT / name, target)
 
 
+def validate_reused_runtime(release, manifest):
+    """An old runtime cannot silently omit a newly enabled inference backend."""
+    versions = {}
+    for part in manifest:
+        with zipfile.ZipFile(release / part['name']) as archive:
+            for name in archive.namelist():
+                if name.startswith('runtime/Lib/site-packages/') and name.endswith('.dist-info/METADATA'):
+                    meta = BytesParser().parsebytes(archive.read(name), headersonly=True)
+                    versions[canonicalize_name(meta['Name'])] = meta['Version']
+    for line in (ROOT / 'ai/requirements.txt').read_text().splitlines():
+        if not line.strip() or line.lstrip().startswith('#'):
+            continue
+        requirement = Requirement(line)
+        name = canonicalize_name(requirement.name)
+        if name not in versions or not requirement.specifier.contains(versions[name]):
+            raise RuntimeError(f'Reused runtime does not satisfy {requirement}; build fresh runtime ZIPs without --reuse-runtime/--runtime-version')
+
+
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--version", default="0.5.1")
+    parser.add_argument("--version", default="0.6.0")
     parser.add_argument("--iscc", required=True, type=Path)
     parser.add_argument("--reuse-runtime", action="store_true")
     parser.add_argument("--runtime-version", help="Reuse immutable runtime assets from this existing release")
     args = parser.parse_args()
     if sys.platform != "win32" or struct.calcsize("P") != 8 or sys.prefix == sys.base_prefix or sys.version_info[:2] != (3, 10):
         raise RuntimeError("Use the tested Windows x64 Python 3.10 CUDA virtual environment")
-    work = ROOT / "build/installer"
+    work = ROOT / "build" / ("installer-" + args.version)
     release = ROOT / "dist" / ("windows-" + args.version)
     stage = work / "app"
     work.mkdir(parents=True, exist_ok=True)
@@ -149,6 +168,7 @@ def main():
         for part in manifest:
             if sha256(runtime_release / part["name"]) != part["sha256"]:
                 raise RuntimeError("Runtime payload changed: " + part["name"])
+        validate_reused_runtime(runtime_release, manifest)
     else:
         files = runtime_files(work)
         groups, current, total = [], [], 0

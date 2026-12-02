@@ -53,6 +53,7 @@ typedef struct {
     uint32_t original_triangles, final_triangles;
     int kept_original;
     int style_budget_limited;
+    int volumetric;
     int eye_regions,eye_colour_vertices,eye_colour_fallback;
     int reference_count;
     int shape_disabled, shape_used;

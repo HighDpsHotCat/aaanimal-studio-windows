@@ -8,6 +8,7 @@ The following are the main projects used by this release and their original sour
 
 | 프로젝트 / Project | 용도 / Use | 원 출처 / Original Source |
 | --- | --- | --- |
+| TripoSG / DINOv2 | 입체 우선 모드의 전체 3D 표면 / Full volumetric surface | [Source](https://github.com/VAST-AI-Research/TripoSG/tree/e84ec38b624eda6b9194d4b0454ccd2af85bc00a) · [Model](https://huggingface.co/VAST-AI/TripoSG) · `vendor/triposg/LICENSE`, `NOTICE`, `FAUNA_CHANGES.txt` |
 | TripoSR | 사진 한 장의 3D 형상 추론 / Single-image 3D reconstruction | [Source](https://github.com/VAST-AI-Research/TripoSR) · [Model weights](https://huggingface.co/stabilityai/TripoSR) |
 | DINO ViT-B/16 | TripoSR 이미지 인코더 구성 / Image-encoder configuration used by TripoSR | [Source](https://github.com/facebookresearch/dino) · [Model/configuration](https://huggingface.co/facebook/dino-vitb16) |
 | BioCLIP / TreeOfLife-10M | 동물 종 판별 / Animal species identification | [Source](https://github.com/Imageomics/bioclip) · [Model](https://huggingface.co/imageomics/bioclip) · [Dataset and embeddings](https://huggingface.co/datasets/imageomics/TreeOfLife-10M) |
