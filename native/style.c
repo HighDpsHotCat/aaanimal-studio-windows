@@ -250,8 +250,22 @@ static int facets_from(Mesh *mesh,const Mesh *source,wchar_t *error){
 }
 int mesh_facets(Mesh *mesh,wchar_t *error){return facets_from(mesh,NULL,error);}
 
-typedef struct {float lo[3],hi[3];double area;} SurfaceIsland;
+typedef struct {float lo[3],hi[3];double area,volume;int remove;} SurfaceIsland;
 static uint32_t island_root(uint32_t *parent,uint32_t i){while(parent[i]!=i){parent[i]=parent[parent[i]];i=parent[i];}return i;}
+static int enclosed_speck(const Mesh *m,uint32_t *parent,uint32_t component,const SurfaceIsland *island){
+    /* Solid-angle winding against the other surfaces: an inverted shell
+     * outside the animal is not an internal inference cavity. */
+    double center[3],angle=0;for(int k=0;k<3;k++)center[k]=((double)island->lo[k]+island->hi[k])*.5;
+    for(uint32_t t=0;t<m->triangle_count;t++){
+        const Triangle *tri=&m->triangles[t];if(island_root(parent,tri->v[0])==component)continue;
+        double v[3][3],len[3]={0};for(int a=0;a<3;a++)for(int k=0;k<3;k++){v[a][k]=m->vertices[tri->v[a]].p[k]-center[k];len[a]+=v[a][k]*v[a][k];}
+        for(int a=0;a<3;a++)len[a]=sqrt(len[a]);
+        double ab=0,bc=0,ca=0;for(int k=0;k<3;k++){ab+=v[0][k]*v[1][k];bc+=v[1][k]*v[2][k];ca+=v[2][k]*v[0][k];}
+        double determinant=v[0][0]*(v[1][1]*v[2][2]-v[1][2]*v[2][1])+v[0][1]*(v[1][2]*v[2][0]-v[1][0]*v[2][2])+v[0][2]*(v[1][0]*v[2][1]-v[1][1]*v[2][0]);
+        angle+=2*atan2(determinant,len[0]*len[1]*len[2]+ab*len[2]+bc*len[0]+ca*len[1]);
+    }
+    return angle>6.283185307179586;
+}
 /* Marching cubes can produce microscopic, inverted closed cavities. Remove
  * only disconnected specks with BOTH tiny area and tiny spatial extent. Never
  * discard an isolated paw or another substantial component as "not largest". */
@@ -271,12 +285,22 @@ static int remove_surface_specks(Mesh *m,HANDLE cancel,wchar_t *error){
         const Triangle *triangle=&m->triangles[t];SurfaceIsland *island=&islands[island_root(parent,triangle->v[0])];
         double u[3],v[3],n[3];for(int k=0;k<3;k++){u[k]=(double)m->vertices[triangle->v[1]].p[k]-m->vertices[triangle->v[0]].p[k];v[k]=(double)m->vertices[triangle->v[2]].p[k]-m->vertices[triangle->v[0]].p[k];}
         n[0]=u[1]*v[2]-u[2]*v[1];n[1]=u[2]*v[0]-u[0]*v[2];n[2]=u[0]*v[1]-u[1]*v[0];double area=sqrt(n[0]*n[0]+n[1]*n[1]+n[2]*n[2]);island->area+=area;total+=area;
+        for(int k=0;k<3;k++)island->volume+=((double)m->vertices[triangle->v[0]].p[k]-lo[k])*n[k]/6;
         for(int j=0;j<3;j++)for(int k=0;k<3;k++){float p=m->vertices[triangle->v[j]].p[k];island->lo[k]=fminf(island->lo[k],p);island->hi[k]=fmaxf(island->hi[k],p);}
+    }
+    for(uint32_t i=0;i<m->vertex_count;i++)if(islands[i].area){
+        SurfaceIsland *s=&islands[i];float extent=0;for(int k=0;k<3;k++)extent=fmaxf(extent,s->hi[k]-s->lo[k]);
+        s->remove=s->area<total*1e-5&&extent<span*.005f;
+        /* Tiny inverted cavities are below the intended printable detail.
+         * Keep positive islands (feet), large cavities and external shells. */
+        if(!s->remove&&s->volume<0&&-s->volume<pow(span,3)*1e-5&&s->area<total*.001&&extent<span*.04f)
+            s->remove=enclosed_speck(m,parent,i,s);
+        if(cancelled(cancel,error)){free(parent);free(islands);return 0;}
     }
     uint32_t live=0;
     for(uint32_t t=0;t<m->triangle_count;t++){
         SurfaceIsland *island=&islands[island_root(parent,m->triangles[t].v[0])];float extent=0;for(int k=0;k<3;k++)extent=fmaxf(extent,island->hi[k]-island->lo[k]);
-        if(island->area<total*1e-5&&extent<span*.005f)continue;
+        if(island->remove)continue;
         m->triangles[live++]=m->triangles[t];
     }
     if(live!=m->triangle_count){
@@ -390,7 +414,9 @@ int mesh_form_surface(const Mesh *source,Mesh *out,Job *j){
             fs_error(j->error,L"표면 연결이 복잡해 자동 로우폴리로 정리하지 못했습니다. 배경이 단순한 전신 사진을 사용하세요.");goto fail;
         }
         j->quality=mesh_compare(&conditioned,out);
-        if(j->quality.silhouette_iou>=.94&&j->quality.depth_rmse<=.05)break;
+        j->extremity_quality=mesh_compare_extremities(&conditioned,out);
+        if(j->quality.silhouette_iou>=.94&&j->quality.depth_rmse<=.05&&
+           j->extremity_quality.silhouette_iou>=.94&&j->extremity_quality.depth_rmse<=.05)break;
         if(attempt+1==sizeof(budgets)/sizeof(budgets[0])||budgets[attempt]>=conditioned.triangle_count){
             j->style_budget_limited=1;break;
         }

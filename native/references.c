@@ -121,6 +121,16 @@ static cJSON *taxon(Job *job,const char *name){
 static int contains(const char *s,const char *term){
     size_t n=strlen(term);for(;*s;s++)if(!_strnicmp(s,term,n))return 1;return 0;
 }
+const char *references_resolve_pose(const char *pose,const char *caption){
+    const char *described="";
+    if(contains(caption,"lying")||contains(caption,"laying")||contains(caption,"loaf"))described="lying";
+    else if(contains(caption,"sitting"))described="sitting";
+    else if(contains(caption,"standing"))described="standing";
+    /* A CLIP score is not certainty. Conflicting caption evidence must not
+     * authorize standing-leg synthesis for a seated animal. */
+    if(*described&&*pose&&strcmp(pose,"uncertain")&&strcmp(pose,described))return "uncertain";
+    return (!*pose||!strcmp(pose,"uncertain"))&&*described?described:pose;
+}
 static int excluded(const char *title,const char *categories){
     const char *terms[]={"painting","drawing","illustration","taxidermy","sculpture","skeleton","close-up","skull","postage","diagram","genital"};
     for(size_t i=0;i<sizeof(terms)/sizeof(*terms);i++)if(contains(title,terms[i])||contains(categories,terms[i]))return 1;return 0;
@@ -289,13 +299,7 @@ int references_collect(Job *job,const wchar_t *directory,const wchar_t *photo){
     if(*qid)snprintf(restriction,sizeof(restriction),"haswbstatement:P180=%s",qid);
     else snprintf(restriction,sizeof(restriction),"\"%s\"",str(resolved,"scientific"));
     fs_join(path,directory,L"input-analysis.json");cJSON *input_context=read_json(path);
-    const char *pose=str(field(input_context,"pose"),"label");
-    if(!*pose||!strcmp(pose,"uncertain")){
-        const char *caption=str(input_context,"caption");
-        if(contains(caption,"lying")||contains(caption,"laying")||contains(caption,"loaf"))pose="lying";
-        else if(contains(caption,"sitting"))pose="resting";
-        else if(contains(caption,"standing"))pose="standing";
-    }
+    const char *pose=references_resolve_pose(str(field(input_context,"pose"),"label"),str(input_context,"caption"));
     if(input_context){cJSON_AddStringToObject(input_context,"resolvedPose",pose);if(!write_json(path,input_context)){cJSON_Delete(input_context);goto done;}}
     const cJSON *breed=field(input_context,"breed");const char *breed_name=str(breed,"label");
     if(*breed_name&&strcmp(breed_name,"uncertain")&&strcmp(breed_name,"mixed breed dog")){

@@ -249,13 +249,17 @@ static void observed_surface(void){
         photo.rgba[i*4+3]=(x>=8&&x<88&&y>=8&&y<72&&!(x>32&&x<64&&y>48))?255:0;}
     FILE *f=_wfopen(L"test-depth.bin",L"wb");assert(f);uint32_t header[3]={0x31504446,96,80};assert(fwrite(header,4,3,f)==3&&fwrite(values,4,96*80,f)==96*80);fclose(f);
     assert(mesh_observed(&job,&photo,L"test-depth.bin",&base,&result));printf("Observed test: applied=%d photo IoU %.6f -> %.6f\n",job.observed_surface,job.observed_iou_before,job.observed_iou_after);fflush(stdout);
-    assert(job.observed_surface&&job.observed_iou_after>.92&&job.observed_iou_after>job.observed_iou_before+.05);closed(&result);
-    int front=0,rear=0;for(uint32_t i=0;i<result.vertex_count;i++){const Vertex *v=&result.vertices[i];if(v->observed){front++;assert(v->face==1&&v->source_uv[0]>=0&&v->source_uv[0]<=1);assert(v->color[0]==180);}else{rear++;assert(v->face==0&&v->color[0]==128);}}
-    assert(front==rear&&front>100);assert(mesh_write_step(L"test-observed.step",&result,100,NULL,job.error));assert(DeleteFileW(L"test-observed.step"));mesh_free(&result);
+    /* A front IoU improvement cannot authorize replacing a solid box with a
+     * rounded photo extrusion. Side-depth distortion now rejects this case. */
+    assert(!job.observed_surface&&job.observed_rejected&&job.observed_iou_after>.92&&job.observed_iou_after>job.observed_iou_before+.05);closed(&result);
+    assert(result.vertex_count==base.vertex_count&&result.triangle_count==base.triangle_count);
+    assert(!memcmp(result.vertices,base.vertices,base.vertex_count*sizeof(Vertex)));
+    assert(!memcmp(result.triangles,base.triangles,base.triangle_count*sizeof(Triangle)));
+    assert(mesh_write_step(L"test-observed.step",&result,100,NULL,job.error));assert(DeleteFileW(L"test-observed.step"));mesh_free(&result);
     job.cancel=CreateEventW(NULL,TRUE,TRUE,NULL);assert(!mesh_observed(&job,&photo,L"test-depth.bin",&base,&result));CloseHandle(job.cancel);job.cancel=NULL;job.error[0]=0;
     f=_wfopen(L"test-depth.bin",L"wb");assert(f);header[1]=95;fwrite(header,4,3,f);fclose(f);assert(!mesh_observed(&job,&photo,L"test-depth.bin",&base,&result));assert(!result.vertices);
     assert(DeleteFileW(L"test-depth.bin"));mesh_free(&base);photo_free(&photo);
-    puts("PASS photo silhouette/depth reconstruction: closed surface, source front colour, rear separation, STEP, cancellation and corrupt depth rejection");
+    puts("PASS front-IoU improvement cannot hide side-depth distortion: source geometry/colours retained, STEP, cancellation and corrupt depth rejection");
 }
 static void gbif_media_filter(void){
     const char *payload="{\"results\":[{\"key\":123,\"taxonKey\":7,\"basisOfRecord\":\"HUMAN_OBSERVATION\",\"license\":\"https://creativecommons.org/publicdomain/zero/1.0/\",\"media\":[{\"type\":\"StillImage\",\"format\":\"image/jpeg\",\"identifier\":\"https://example.org/dog.jpg\",\"creator\":\"Photographer\",\"license\":\"https://creativecommons.org/licenses/by/4.0/\"}]}]}";
@@ -273,6 +277,28 @@ static void volume_fallback(const Mesh *source){
     Job job={0};VolumeGuide guide={0};Photo photo={0};Mesh out={0};assert(mesh_volume(&job,&photo,source,&guide,&out));assert(!job.volume_head&&!job.volume_legs);assert(out.vertex_count==source->vertex_count);
     for(uint32_t i=0;i<out.vertex_count;i++)assert(!memcmp(out.vertices[i].p,source->vertices[i].p,12));mesh_free(&out);
     job.cancel=CreateEventW(NULL,TRUE,TRUE,NULL);assert(!mesh_volume(&job,&photo,source,&guide,&out));CloseHandle(job.cancel);puts("PASS unavailable anatomical evidence preserves source geometry; cancellation honored");
+}
+static void geometry_guards(const Mesh *source){
+    Mesh candidate={0};Quality q;assert(mesh_copy(source,&candidate));
+    assert(mesh_completion_preserves(source,&candidate,&q));
+    assert(q.silhouette_iou==1&&q.depth_rmse==0);
+    Quality ends=mesh_compare_extremities(source,&candidate);assert(ends.silhouette_iou==1&&ends.depth_rmse==0);
+    /* Foreign torso extending beyond the original bounds, the failure seen
+     * after registering a whole reference animal by its face landmarks. */
+    for(uint32_t i=0;i<candidate.vertex_count;i++)if(candidate.vertices[i].p[1]>.05f){candidate.vertices[i].p[1]+=1;candidate.vertices[i].p[2]+=.8f;}
+    assert(!mesh_completion_preserves(source,&candidate,&q));assert(q.silhouette_iou<.85||q.depth_rmse>.08);
+    mesh_free(&candidate);
+    /* Small feet can disappear while the torso still dominates global IoU. */
+    Mesh with_paw={0};assert(mesh_copy(source,&with_paw));uint32_t start=with_paw.vertex_count;
+    add_tetrahedron(&with_paw,.12f);
+    for(uint32_t i=start;i<with_paw.vertex_count;i++)with_paw.vertices[i].p[1]-=.65f;
+    q=mesh_compare(&with_paw,source);ends=mesh_compare_extremities(&with_paw,source);
+    assert(q.silhouette_iou>.94&&ends.silhouette_iou<.90);mesh_free(&with_paw);
+    assert(!strcmp(references_resolve_pose("standing","a kitten sitting on a white background"),"uncertain"));
+    assert(!strcmp(references_resolve_pose("uncertain","a cat sitting on a sofa"),"sitting"));
+    assert(!strcmp(references_resolve_pose("standing","a dog standing on grass"),"standing"));
+    assert(!strcmp(references_resolve_pose("lying","a dog"),"lying"));
+    puts("PASS foreign-volume rejection, identical geometry acceptance, regional checks and conflicting pose evidence");
 }
 
 static void form_style(const Mesh *mesh){
@@ -337,6 +363,7 @@ int main(void){
     sparse_references(&faceted);
     shape_completion(&a);
     volume_fallback(&a);
+    geometry_guards(&a);
     detail_refinement(&a);
     body_branches();
     assert(mesh_read_glb(L"test-faceted.glb",&faceted_read,error));
@@ -366,6 +393,15 @@ int main(void){
     assert(mesh_surface(&specks,&surface,300,NULL,&preservation,&kept,error));assert(surface.triangle_count==specks.triangle_count);mesh_free(&surface);
     assert(mesh_simplify(&specks,300,NULL,error));closed(&specks);assert(mesh_write_step(L"test-tetra-preserved.step",&specks,100,NULL,error));assert(DeleteFileW(L"test-tetra-preserved.step"));mesh_free(&specks);
     puts("PASS microscopic islands removed without trimming substantial parts; tetrahedra retain volume during QEM");
+    assert(mesh_copy(&a,&specks));uint32_t cavity_start=specks.triangle_count,cavity_vertices=specks.vertex_count;add_tetrahedron(&specks,.02f);
+    for(uint32_t i=cavity_vertices;i<specks.vertex_count;i++)specks.vertices[i].p[0]+=1;
+    for(uint32_t i=cavity_start;i<specks.triangle_count;i++){uint32_t v=specks.triangles[i].v[1];specks.triangles[i].v[1]=specks.triangles[i].v[2];specks.triangles[i].v[2]=v;}
+    assert(mesh_surface(&specks,&surface,300,NULL,&preservation,&kept,error));assert(surface.triangle_count==a.triangle_count);closed(&surface);
+    assert(mesh_write_step(L"test-cavity.step",&surface,100,NULL,error));assert(DeleteFileW(L"test-cavity.step"));mesh_free(&surface);
+    /* The same inverted component outside the animal must not disappear. */
+    for(uint32_t i=cavity_vertices;i<specks.vertex_count;i++)specks.vertices[i].p[0]+=3;
+    assert(mesh_surface(&specks,&surface,300,NULL,&preservation,&kept,error));assert(surface.triangle_count==specks.triangle_count);mesh_free(&surface);mesh_free(&specks);
+    puts("PASS tiny enclosed inverted cavity cleanup enables STEP without deleting an external component");
     FILE *bad=_wfopen(L"test-corrupt.raw",L"wb");assert(bad);uint32_t header[3]={0x31534d46,UINT32_MAX,1};fwrite(header,4,3,bad);fclose(bad);
     Mesh invalid={0};assert(!mesh_read_raw(L"test-corrupt.raw",&invalid,error));
     Photo p={0},prepared={0},roundtrip={0};p.width=p.height=4;p.rgba=calloc(16,4);assert(p.rgba);

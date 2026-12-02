@@ -28,6 +28,13 @@ def check(directory):
         assert report['automaticMaxTriangles'] == 2400
         assert 0 < report['resultTriangles'] <= report['automaticMaxTriangles']
         assert report['keptOriginal'] is False
+        if 'extremitySilhouetteIoU' in report and not report['styleBudgetLimited']:
+            assert report['extremitySilhouetteIoU'] >= .94
+            assert report['extremityDepthRMSE'] <= .05
+        if report.get('referenceVolumeRejected'):
+            assert not report['referenceHeadVolumeApplied'] and not report['referenceLegVolumeApplied']
+        if report.get('observedDepthRejected'):
+            assert not report['observedSurfaceApplied']
     volume_surface = report.get('style') == 'reference-volume-v5' or report.get('referenceHeadVolumeApplied', False)
     photo_surface = report.get('observedSurfaceApplied', False)
     if volume_surface:

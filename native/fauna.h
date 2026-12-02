@@ -49,6 +49,7 @@ typedef struct {
     Progress progress;
     void *context;
     Quality quality;
+    Quality extremity_quality,volume_quality;
     uint32_t original_triangles, final_triangles;
     int kept_original;
     int style_budget_limited;
@@ -61,9 +62,10 @@ typedef struct {
     double face_surface_displacement;
     double face_relief_displacement, crease_displacement;
     BodyFit body_fit;
-    int observed_surface;
+    int observed_surface,observed_rejected;
     double observed_iou_before,observed_iou_after,observed_depth_scale;
     int volume_head,volume_legs,volume_head_index,volume_leg_index;
+    int volume_rejected;
     double volume_head_scale,volume_paw_radius,volume_muzzle_depth;
     wchar_t species[128];
 } Job;
@@ -78,9 +80,11 @@ int fs_generate(Job *job);
 int fs_save_model(Job *job, const Mesh *mesh);
 int fs_default_output(wchar_t *out);
 int references_collect(Job *job, const wchar_t *directory, const wchar_t *photo);
+const char *references_resolve_pose(const char *pose, const char *caption);
 char *gbif_reference_media(const char *payload, const char *scientific, uint32_t taxon_key);
 int references_volume(Job *job, const wchar_t *directory, const Photo *photo, const Mesh *base, Mesh *out);
 int mesh_volume(Job *job, const Photo *photo, const Mesh *base, const VolumeGuide *guide, Mesh *out);
+int mesh_completion_preserves(const Mesh *base, const Mesh *candidate, Quality *quality);
 int mesh_source_colours(const Mesh *source, Mesh *out, HANDLE cancel, wchar_t *error);
 int references_apply(Job *job, const wchar_t *directory, Mesh *mesh);
 int references_complete(Job *job, const wchar_t *directory, const Mesh *original, Mesh *out);
@@ -126,6 +130,7 @@ int mesh_lowpoly(const Mesh *source, Mesh *out, uint32_t target, HANDLE cancel,
 int mesh_surface(const Mesh *source, Mesh *out, uint32_t target, HANDLE cancel,
                  Quality *quality, int *kept_original, wchar_t *error);
 Quality mesh_compare(const Mesh *original, const Mesh *candidate);
+Quality mesh_compare_extremities(const Mesh *original, const Mesh *candidate);
 
 HWND viewer_create(HWND parent, HINSTANCE instance);
 void viewer_mesh(HWND window, const Mesh *mesh);

@@ -69,9 +69,12 @@ int fs_generate(Job *job){
     cJSON_AddStringToObject(report,"inputSha256",digest);
     cJSON_AddStringToObject(report,"geometrySource",job->volume_head?"C volume fusion: source body, registered oblique TripoSR head prior, estimated source-joint legs when supported":(job->observed_surface?"C closed surface: input silhouette and relative depth on observed front, TripoSR rear volume":"TripoSR surface; observed-front reconstruction unavailable"));
     cJSON_AddBoolToObject(report,"referenceHeadVolumeApplied",job->volume_head);cJSON_AddBoolToObject(report,"referenceLegVolumeApplied",job->volume_legs);
+    cJSON_AddBoolToObject(report,"referenceVolumeRejected",job->volume_rejected);
+    cJSON_AddStringToObject(report,"geometryGuard","source proportions and head/paw preservation before accepting reference fusion");
     cJSON_AddStringToObject(report,"volumeDetails","volume-completion.json; anatomy prior from another individual, not measured hidden anatomy");
-    cJSON_AddStringToObject(report,"observedIoUMeaning","source silhouette fitting before optional reference volume fusion; not final anatomy accuracy");
+    cJSON_AddStringToObject(report,"observedIoUMeaning","candidate source silhouette fitting; may be rejected by side-depth checks; not final anatomy accuracy");
     cJSON_AddBoolToObject(report,"observedSurfaceApplied",job->observed_surface);
+    cJSON_AddBoolToObject(report,"observedDepthRejected",job->observed_rejected);
     cJSON_AddNumberToObject(report,"observedPhotoIoUBefore",job->observed_iou_before);
     cJSON_AddNumberToObject(report,"observedPhotoIoUAfter",job->observed_iou_after);
     cJSON_AddNumberToObject(report,"relativeDepthScale",job->observed_depth_scale);
@@ -128,6 +131,8 @@ int fs_generate(Job *job){
     cJSON_AddNumberToObject(report,"originalTriangles",original.triangle_count);
     cJSON_AddNumberToObject(report,"resultTriangles",result->triangle_count);cJSON_AddNumberToObject(report,"minimumSilhouetteIoU",job->quality.silhouette_iou);
     cJSON_AddNumberToObject(report,"maximumDepthRMSE",job->quality.depth_rmse);cJSON_AddBoolToObject(report,"keptOriginal",job->kept_original);
+    cJSON_AddNumberToObject(report,"extremitySilhouetteIoU",job->extremity_quality.silhouette_iou);
+    cJSON_AddNumberToObject(report,"extremityDepthRMSE",job->extremity_quality.depth_rmse);
     cJSON_AddStringToObject(report,"qualityMeaning","simplification preservation of completed geometry, not accuracy against a real animal");
     cJSON *formats=cJSON_AddArrayToObject(report,"exportFormats");
     if(job->formats&EXPORT_GLB)cJSON_AddItemToArray(formats,cJSON_CreateString("glb"));

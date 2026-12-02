@@ -128,9 +128,10 @@ def stage_app(stage):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--version", default="0.5.0")
+    parser.add_argument("--version", default="0.5.1")
     parser.add_argument("--iscc", required=True, type=Path)
     parser.add_argument("--reuse-runtime", action="store_true")
+    parser.add_argument("--runtime-version", help="Reuse immutable runtime assets from this existing release")
     args = parser.parse_args()
     if sys.platform != "win32" or struct.calcsize("P") != 8 or sys.prefix == sys.base_prefix or sys.version_info[:2] != (3, 10):
         raise RuntimeError("Use the tested Windows x64 Python 3.10 CUDA virtual environment")
@@ -141,10 +142,12 @@ def main():
     release.mkdir(parents=True, exist_ok=True)
     stage_app(stage)
     manifest_path = release / "runtime-manifest.json"
-    if args.reuse_runtime:
-        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    runtime_version = args.runtime_version or args.version
+    runtime_release = ROOT / "dist" / ("windows-" + runtime_version)
+    if args.reuse_runtime or args.runtime_version:
+        manifest = json.loads((runtime_release / "runtime-manifest.json").read_text(encoding="utf-8"))
         for part in manifest:
-            if sha256(release / part["name"]) != part["sha256"]:
+            if sha256(runtime_release / part["name"]) != part["sha256"]:
                 raise RuntimeError("Runtime payload changed: " + part["name"])
     else:
         files = runtime_files(work)
@@ -173,7 +176,10 @@ def main():
             manifest.append({"name": name, "size": target.stat().st_size,
                              "unpackedSize": sum(p.stat().st_size for _, p in group), "sha256": sha256(target)})
         manifest_path.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
-    tag = "v" + args.version
+    tag = "v" + runtime_version
+    for part in manifest:
+        part["url"] = f'https://github.com/{REPOSITORY}/releases/download/{tag}/{part["name"]}'
+    manifest_path.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
     lines = []
     for part in manifest:
         name = part["name"]
@@ -185,7 +191,9 @@ def main():
     subprocess.run([str(args.iscc.resolve()), f"/DAppVersion={args.version}", f"/DRepository={REPOSITORY}", f"/DStageDir={stage}",
                     f"/DReleaseDir={release}", f"/DPayloadInclude={include}", str(ROOT / "packaging/windows.iss")], check=True)
     assets = sorted(p for p in release.iterdir() if p.suffix in {".exe", ".zip", ".json"})
-    (release / "SHA256SUMS.txt").write_text("".join(f"{sha256(p)}  {p.name}\n" for p in assets), encoding="ascii")
+    checksums = "".join(f"{sha256(p)}  {p.name}\n" for p in assets)
+    checksums += "".join(f'{part["sha256"]}  {part["name"]}\n' for part in manifest if not (release / part["name"]).exists())
+    (release / "SHA256SUMS.txt").write_text(checksums, encoding="ascii")
     print(f"Release ready: {release}", flush=True)
 
 

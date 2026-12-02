@@ -186,6 +186,15 @@ static int photo_colours(Job *j,const Photo *p,const Grid *g,const float *field,
         for(int k=0;k<3;k++)v->color[k]=(unsigned char)(v->color[k]*(1-v->face)+p->rgba[pixel*4+k]*v->face+.5f);
     }free(nearest);free(queue);free(near_z);return 1;
 }
+int mesh_completion_preserves(const Mesh *base,const Mesh *candidate,Quality *quality){
+    *quality=mesh_compare(base,candidate);
+    Quality ends=mesh_compare_extremities(base,candidate);
+    /* Optional priors must not replace a recognizable input with another
+     * animal's torso, enlarge its head, or remove feet. Reject the whole
+     * candidate rather than cutting the unwanted volume into a flat box. */
+    return quality->silhouette_iou>=.85&&quality->depth_rmse<=.08&&
+        ends.silhouette_iou>=.90&&ends.depth_rmse<=.08;
+}
 int mesh_volume(Job *j,const Photo *photo,const Mesh *base,const VolumeGuide *guide,Mesh *out){
     Mesh head={0};float *body_field=NULL,*head_field=NULL;int ok=0;memset(out,0,sizeof(*out));if(fs_cancelled(j))return 0;
     if(!guide->head.vertices||!guide->head_photo.rgba||guide->source_pose.score[0]<.4f||guide->source_pose.score[1]<.4f||guide->source_pose.score[3]<.3f||guide->head_pose.score[0]<.4f||guide->head_pose.score[1]<.4f)goto fallback;
@@ -230,6 +239,12 @@ int mesh_volume(Job *j,const Photo *photo,const Mesh *base,const VolumeGuide *gu
         }value=fmaxf(value,ground-p[1]);}body_field[i]=value;
     }}
     if(!blur(j,&g,body_field,.65f)||!extract(j,&g,body_field,out))goto memory;
+    if(fs_cancelled(j))goto done;
+    if(!mesh_completion_preserves(base,out,&j->volume_quality)){
+        j->volume_rejected=1;
+        fs_status(j,L"참고 합성이 머리·발 비율을 바꾸어 원본 형상을 유지합니다.");
+        goto fallback;
+    }
     if(!mesh_source_colours(base,out,j->cancel,j->error)||!photo_colours(j,photo,&g,body_field,lo,hi,neck,out))goto memory;
     j->volume_head=1;j->volume_legs=legs;j->volume_head_index=guide->head_index;j->volume_leg_index=legs?guide->leg_index:-1;
     j->volume_head_scale=scale;j->volume_paw_radius=legs?radius:0;

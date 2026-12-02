@@ -125,6 +125,15 @@ int mesh_observed(Job *j,const Photo *photo,const wchar_t *depth_path,const Mesh
     if(!project(j,out,pixels,w,h,lo,hi))goto done;intersection=united=0;for(int i=0;i<count;i++){intersection+=mask[i]&&pixels[i].valid;united+=mask[i]||pixels[i].valid;}
     j->observed_iou_after=united?(double)intersection/united:0;
     if(j->observed_iou_after+.01<j->observed_iou_before){mesh_free(out);ok=mesh_copy(base,out);goto done;}
+    /* A better front outline alone can hide flattened paws or a displaced
+     * muzzle. Relative photo depth is optional: retain the inferred volume
+     * when it changes front/side depth substantially, especially at the ends. */
+    Quality shape=mesh_compare(base,out),ends=mesh_compare_extremities(base,out);
+    if(shape.depth_rmse>.08||ends.depth_rmse>.10){
+        j->observed_rejected=1;
+        fs_status(j,L"사진 깊이 보정이 입체 형태를 바꾸어 원본 깊이를 유지합니다.");
+        mesh_free(out);ok=mesh_copy(base,out);goto done;
+    }
     j->observed_surface=1;ok=mesh_validate(out,j->error);goto done;
 memory:if(!stop(j))fs_error(j->error,L"원본 사진 표면 보완 메모리가 부족합니다.");goto done;
 invalid:fs_error(j->error,L"원본 사진의 깊이·윤곽 정보를 읽을 수 없습니다.");

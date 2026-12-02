@@ -176,19 +176,31 @@ static void raster(const Mesh *m,float *depth,int axis,int sign,const float lo[3
         }
     }
 }
-Quality mesh_compare(const Mesh *original,const Mesh *candidate){
-    Quality result={1,0};float lo[3],hi[3];mesh_bounds(original,lo,hi);
+static Quality compare_views(const Mesh *original,const Mesh *candidate,int extremities){
+    Quality result={1,0};float lo[3],hi[3],clo[3],chi[3];mesh_bounds(original,lo,hi);mesh_bounds(candidate,clo,chi);
+    /* Frame BOTH meshes: clipping a protruding reference torso at the source
+     * bounds used to hide precisely the geometry we need to reject. */
+    for(int k=0;k<3;k++){lo[k]=fminf(lo[k],clo[k]);hi[k]=fmaxf(hi[k],chi[k]);}
     float *a=malloc(SIDE*SIDE*sizeof(float)),*b=malloc(SIDE*SIDE*sizeof(float));
     if(!a||!b){free(a);free(b);result.silhouette_iou=0;result.depth_rmse=1;return result;}
     for(int axis=0;axis<3;axis++)for(int sign=-1;sign<=1;sign+=2){
+        if(extremities&&axis==1)continue;
         raster(original,a,axis,sign,lo,hi);raster(candidate,b,axis,sign,lo,hi);
+        for(int region=0;region<(extremities?2:1);region++){
         unsigned intersection=0,union_count=0;double sum=0;
         for(int i=0;i<SIDE*SIDE;i++){
+            /* Front and side views isolate the lower quarter (paws/tail) and
+             * upper third (ears/head), so the torso cannot hide their loss. */
+            float y=((axis==0?i%SIDE:i/SIDE)+.5f-2)/(SIDE-4);
+            if(extremities&&(region==0?y>.25f:y<.65f))continue;
             int aa=a[i]!=-FLT_MAX,bb=b[i]!=-FLT_MAX;union_count+=aa||bb;
             if(aa&&bb){intersection++;double d=a[i]-b[i];sum+=d*d;}
         }
         double iou=union_count?(double)intersection/union_count:0,rmse=intersection?sqrt(sum/intersection):1;
         if(iou<result.silhouette_iou)result.silhouette_iou=iou;if(rmse>result.depth_rmse)result.depth_rmse=rmse;
+        }
     }
     free(a);free(b);return result;
 }
+Quality mesh_compare(const Mesh *original,const Mesh *candidate){return compare_views(original,candidate,0);}
+Quality mesh_compare_extremities(const Mesh *original,const Mesh *candidate){return compare_views(original,candidate,1);}

@@ -4,11 +4,11 @@
 
 ## 설치
 
-[Windows v0.5.0 릴리스](https://github.com/HighDpsHotCat/aaanimal-studio-windows/releases/tag/v0.5.0)에서 **AAAnimalStudio-Setup-0.5.0-x64.exe**를 내려받아 실행하세요.
+[Windows v0.5.1 릴리스](https://github.com/HighDpsHotCat/aaanimal-studio-windows/releases/tag/v0.5.1)에서 **AAAnimalStudio-Setup-0.5.1-x64.exe**를 내려받아 실행하세요.
 
 - Windows 10/11 x64. 관리자 권한, Python, Visual Studio, Blender를 별도로 요구하지 않습니다.
-- EXE 하나를 실행하면 같은 릴리스의 AI 실행 환경 ZIP들을 자동 다운로드하고 SHA-256을 검사한 뒤 설치합니다.
-- 같은 릴리스의 모든 runtime ZIP을 EXE와 같은 폴더에 두면 설치기가 해당 파일들을 재사용합니다. 직접 압축을 풀 필요가 없습니다.
+- EXE 하나를 실행하면 v0.5.0 릴리스의 변경 없는 AI 실행 환경 ZIP 4개를 자동 다운로드하고 SHA-256을 검사한 뒤 설치합니다.
+- v0.5.0의 모든 runtime ZIP을 EXE와 같은 폴더에 두면 설치기가 해당 파일들을 재사용합니다. 직접 압축을 풀 필요가 없습니다.
 - 설치 및 임시 다운로드 공간을 합쳐 12 GB 이상의 여유 공간을 권장합니다. AI 모델 캐시 공간은 별도로 필요합니다.
 - AI 가중치는 첫 기능 실행 때 추가로 다운로드합니다. 기존 사용자 모델 캐시를 재사용합니다.
 - NVIDIA GPU용 PyTorch 2.9.1/CUDA 12.8을 포함합니다. 사용 가능한 GPU가 없으면 CPU를 사용하며 생성이 느릴 수 있습니다.
@@ -16,6 +16,12 @@
 - Windows 설정의 설치된 앱에서 제거할 수 있습니다. 생성 결과와 사용자 모델 캐시는 보존합니다.
 
 현재 설치파일에는 Authenticode 서명이 없습니다. Windows가 알 수 없는 게시자 경고를 표시할 수 있습니다. 릴리스의 `SHA256SUMS.txt`로 다운로드한 파일을 확인할 수 있습니다.
+
+## 0.5.1 형상 수정
+
+참고 사진의 몸통이 머리 합성에 섞여 큰 덩어리가 생기던 경우를 수정했습니다. 합성 결과의 여러 방향 윤곽·깊이와 머리·발 비율을 검사하고, 기준을 벗어나면 입력에서 추론한 형상을 보존합니다. 정면 윤곽만 개선하고 옆면을 납작하게 만드는 사진 깊이 보정도 거부합니다. 자동 로우폴리는 귀·머리와 발 영역을 별도로 검사하며 필요한 경우 기존 2,400면 한도 안에서 면 수를 늘립니다. 자세 판별과 설명이 충돌하면 다리 보완을 위한 자세를 확정하지 않습니다. STEP 저장을 막던 매우 작은 내부 역방향 잡면도 제거하며, 겉면의 분리된 발이나 큰 구조는 유지합니다.
+
+기존에 저장한 모델은 자동으로 바뀌지 않습니다. 수정된 앱에서 사진을 다시 생성하세요. 한 장의 사진에서 얻은 원래 AI 추정 자체의 납작함·가려진 구조 오류까지 복원하는 기능은 아닙니다.
 
 ## 사용
 
@@ -43,7 +49,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File native\build.ps1 -Tests
 .\.venv\Scripts\python.exe packaging\build_native_windows.py --iscc "C:\path\to\ISCC.exe"
 ```
 
-산출물은 `dist/windows-0.5.0/`입니다. 릴리스의 `runtime-manifest.json`은 ZIP별 크기·해시를 기록합니다. 설치 폴더의 `runtime-packages.txt`는 실제 포함된 패키지 버전을 기록합니다. 가상 환경에서 필요한 의존성을 추적해 복사하며 Qt·Blender·사용자 사진·모델 캐시는 포함하지 않습니다. runtime ZIP을 재사용해 설치기를 다시 컴파일할 때는 `--reuse-runtime`을 추가합니다.
+산출물은 `dist/windows-0.5.1/`입니다. 릴리스의 `runtime-manifest.json`은 ZIP별 크기·해시를 기록합니다. 설치 폴더의 `runtime-packages.txt`는 실제 포함된 패키지 버전을 기록합니다. 가상 환경에서 필요한 의존성을 추적해 복사하며 Qt·Blender·사용자 사진·모델 캐시는 포함하지 않습니다. 같은 버전의 runtime ZIP은 `--reuse-runtime`으로 재사용합니다. 기존 릴리스의 ZIP을 그대로 사용할 때는 `--runtime-version 0.5.0`을 추가합니다. manifest에는 정확한 다운로드 URL도 기록합니다.
 
 설치 검증은 Inno Setup의 `/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /NOICONS /DIR="테스트경로" /LOG="로그경로"`로 수행할 수 있습니다. 테스트 후 설치 폴더의 `unins000.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART`로 제거합니다.
 
@@ -63,11 +69,11 @@ TripoSR·BioCLIP·CLIP·BLIP·U²-Net·Depth Anything V2 Small·RTMPose의 사�
 
 ### Install
 
-Download **[AAAnimalStudio-Setup-0.5.0-x64.exe](https://github.com/HighDpsHotCat/aaanimal-studio-windows/releases/download/v0.5.0/AAAnimalStudio-Setup-0.5.0-x64.exe)** from the [v0.5.0 release](https://github.com/HighDpsHotCat/aaanimal-studio-windows/releases/tag/v0.5.0).
+Download **[AAAnimalStudio-Setup-0.5.1-x64.exe](https://github.com/HighDpsHotCat/aaanimal-studio-windows/releases/download/v0.5.1/AAAnimalStudio-Setup-0.5.1-x64.exe)** from the [v0.5.1 release](https://github.com/HighDpsHotCat/aaanimal-studio-windows/releases/tag/v0.5.1).
 
 - Windows 10/11 x64. **Python, Visual Studio, and Blender are not required for installation.**
-- The installer downloads four runtime ZIPs from this Windows repository, verifies SHA-256, and installs the app. The runtime download is approximately 3.10 GB.
-- Alternatively, place all four runtime ZIPs next to the EXE; the installer reuses them without manual extraction.
+- The installer reuses the four unchanged v0.5.0 runtime ZIPs from this Windows repository, verifies SHA-256, and installs the app. The runtime download is approximately 3.10 GB.
+- Alternatively, place all four v0.5.0 runtime ZIPs next to the EXE; the installer reuses them without manual extraction.
 - Allow at least 12 GB for installation and temporary downloads, plus additional space for model weights downloaded on first use.
 - PyTorch 2.9.1 with CUDA 12.8 is included. A supported NVIDIA GPU accelerates inference; CPU execution is available but can be slow.
 - Launch AAAnimal Studio from the Start menu. Uninstall through Windows Settings. Generated models and model caches are preserved.
@@ -79,6 +85,12 @@ Open a photo or the included example, select export formats and print size, then
 
 The app uses a native C17/Win32 UI and OpenGL viewer, with neural inference in the bundled Python runtime. Triangle counts are selected automatically. Hidden geometry is estimated, not measured. STEP files contain faceted planar solids, not recovered CAD design history; STL is uncolored, and 3MF color support depends on the slicer and printer.
 
+### Geometry fixes in 0.5.1
+
+Reference fusion could import part of another animal's torso into its head, creating a large block. Candidates now undergo multiple-view and head/paw proportion checks; unsafe candidates preserve the source reconstruction. Photo-depth corrections that improve the front outline but flatten side geometry are also rejected. Automatic simplification checks the head/ears and feet separately within the existing 2,400-face ceiling. Conflicting pose evidence no longer authorizes standing-leg completion. Tiny enclosed inverted shells that blocked STEP export are cleaned up; external parts and substantial geometry remain intact.
+
+Regenerate the photo to update an existing model. These guards prevent processing-induced distortion; they do not recover missing anatomy or eliminate limitations in the original single-image AI estimate.
+
 ### Build from source
 
 Install Visual Studio C++ Build Tools, Windows x64 Python 3.10, and Inno Setup 7.1.1. Run `setup_ai.cmd`, then `powershell -NoProfile -ExecutionPolicy Bypass -File native\build.ps1 -Tests`. Run the app with `run.cmd`.
@@ -89,6 +101,6 @@ To build the installer with the tested CUDA environment:
 .\.venv\Scripts\python.exe packaging\build_native_windows.py --iscc "C:\path\to\ISCC.exe"
 ```
 
-Output: `dist/windows-0.5.0/`. Use `--reuse-runtime` when rebuilding the installer with unchanged, verified runtime ZIPs. The installer downloads only from this repository. `runtime-packages.txt` records exact bundled dependency versions.
+Output: `dist/windows-0.5.1/`. Use `--reuse-runtime` for ZIPs of the same version, or `--runtime-version 0.5.0` to reuse verified ZIPs from that existing release. The manifest also records their exact URLs. The installer downloads only from this repository. `runtime-packages.txt` records exact bundled dependency versions.
 
 See [open-source, model, and photo credits](docs/THIRD_PARTY.md) and [source/model notices](vendor/C-NOTICES.md).

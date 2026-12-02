@@ -105,7 +105,7 @@ static int reference_photo(const wchar_t *directory,const cJSON *analysis,Photo 
 }
 int references_volume(Job *job,const wchar_t *directory,const Photo *photo,const Mesh *base,Mesh *out){
     wchar_t path[FS_PATH],prepared[FS_PATH],raw[FS_PATH],log[FS_PATH];VolumeGuide guide={0};Photo normalized={0};int ok=0,head=-1,legs=-1;double hs=0,ls=0;
-    job->volume_head=job->volume_legs=0;job->volume_head_index=job->volume_leg_index=-1;
+    job->volume_head=job->volume_legs=job->volume_rejected=0;job->volume_head_index=job->volume_leg_index=-1;
     fs_join(path,directory,L"input-analysis.json");cJSON *source=read_json(path);fs_join(path,directory,L"reference-analysis.json");cJSON *analysis=read_json(path);
     fs_join(path,directory,L"references.json");cJSON *refs=read_json(path),*report=cJSON_CreateObject();
     char species[512];WideCharToMultiByte(CP_UTF8,0,job->species,-1,species,sizeof(species),NULL,NULL);
@@ -133,6 +133,12 @@ int references_volume(Job *job,const wchar_t *directory,const Photo *photo,const
     goto record;
 fallback:if(!mesh_copy(base,out)){fs_error(job->error,L"입체 보완 메시 메모리가 부족합니다.");goto done;}
 record:
+    cJSON_AddBoolToObject(report,"rejectedForShapeChange",job->volume_rejected);
+    if(job->volume_rejected){
+        cJSON_AddStringToObject(report,"fallback","reference fusion changed source head/paw proportions; source geometry retained");
+        cJSON_AddNumberToObject(report,"candidateMinimumSilhouetteIoU",job->volume_quality.silhouette_iou);
+        cJSON_AddNumberToObject(report,"candidateMaximumDepthRMSE",job->volume_quality.depth_rmse);
+    }
     cJSON_AddBoolToObject(report,"headApplied",job->volume_head);cJSON_AddBoolToObject(report,"legsApplied",job->volume_legs);
     cJSON_AddNumberToObject(report,"headReferenceIndex",job->volume_head_index);cJSON_AddNumberToObject(report,"legReferenceIndex",job->volume_leg_index);
     cJSON_AddNumberToObject(report,"headScale",job->volume_head_scale);cJSON_AddNumberToObject(report,"pawRadius",job->volume_paw_radius);cJSON_AddNumberToObject(report,"muzzleProjection",job->volume_muzzle_depth);
