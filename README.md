@@ -1,0 +1,94 @@
+# AAAnimal Studio — Windows
+
+동물 사진을 로우폴리 3D 모델로 만들고 GLB·STL·STEP·3MF로 저장하는 Windows x64 앱입니다. C17/Win32 화면과 OpenGL 뷰어를 사용하며 AI 추론은 함께 설치되는 Python/PyTorch에서 실행합니다.
+
+## 설치
+
+[Windows v0.5.0 릴리스](https://github.com/HighDpsHotCat/aaanimal-studio-windows/releases/tag/v0.5.0)에서 **AAAnimalStudio-Setup-0.5.0-x64.exe**를 내려받아 실행하세요.
+
+- Windows 10/11 x64. 관리자 권한, Python, Visual Studio, Blender를 별도로 요구하지 않습니다.
+- EXE 하나를 실행하면 같은 릴리스의 AI 실행 환경 ZIP들을 자동 다운로드하고 SHA-256을 검사한 뒤 설치합니다.
+- 같은 릴리스의 모든 runtime ZIP을 EXE와 같은 폴더에 두면 설치기가 해당 파일들을 재사용합니다. 직접 압축을 풀 필요가 없습니다.
+- 설치 및 임시 다운로드 공간을 합쳐 12 GB 이상의 여유 공간을 권장합니다. AI 모델 캐시 공간은 별도로 필요합니다.
+- AI 가중치는 첫 기능 실행 때 추가로 다운로드합니다. 기존 사용자 모델 캐시를 재사용합니다.
+- NVIDIA GPU용 PyTorch 2.9.1/CUDA 12.8을 포함합니다. 사용 가능한 GPU가 없으면 CPU를 사용하며 생성이 느릴 수 있습니다.
+- 설치 위치는 기본적으로 `%LOCALAPPDATA%\Programs\AAAnimal Studio`입니다. 시작 메뉴의 **AAAnimal Studio**로 실행합니다.
+- Windows 설정의 설치된 앱에서 제거할 수 있습니다. 생성 결과와 사용자 모델 캐시는 보존합니다.
+
+현재 설치파일에는 Authenticode 서명이 없습니다. Windows가 알 수 없는 게시자 경고를 표시할 수 있습니다. 릴리스의 `SHA256SUMS.txt`로 다운로드한 파일을 확인할 수 있습니다.
+
+## 사용
+
+1. **사진 첨부…** 또는 **예제 사진**으로 사진을 엽니다.
+2. 저장 형식과 인쇄 파일의 긴 변(mm)을 정합니다. 기본 저장 형식은 GLB입니다.
+3. **3D 생성하기**를 누릅니다. 면 수는 자동으로 결정합니다.
+4. 화면 안에서 드래그로 회전하고 휠로 확대합니다. **저장 폴더 열기**로 결과를 확인합니다.
+
+결과는 `문서/AAAnimal Studio/날짜-고유번호`에 저장됩니다. 기존 GLB를 열어 **선택 형식으로 저장**하면 AI를 다시 실행하지 않고 내보냅니다. 입력 사진은 외부 생성 서비스에 업로드하지 않습니다. 종 판별 및 인터넷 참고 사진 검색·다운로드를 수행합니다.
+
+`faceted-form-auto-v3`는 눈 무늬를 제거하고 얼굴과 몸에 각진 면별 법선·색을 적용합니다. 단일 사진의 가려진 부분은 추정이며 실측 형상이나 해부학적 정확성을 보장하지 않습니다. STL은 무색 삼각형, STEP은 평면 삼각형 기반 솔리드이며 원래 CAD 설계 이력을 복원하지 않습니다. 3MF의 색상 지원은 슬라이서·프린터에 따라 다릅니다.
+
+## 개발 및 재빌드
+
+이 저장소는 Windows 전용 소스, AI 어댑터, 설치기와 빌드 스크립트를 관리합니다. [macOS 버전](https://github.com/HighDpsHotCat/aaanimal-studio)은 별도 저장소입니다.
+
+개발에는 Visual Studio C++ Build Tools, Windows x64 Python 3.10, Inno Setup 7.1.1이 필요합니다. C 소스는 C17로 컴파일됩니다.
+
+```powershell
+.\setup_ai.cmd
+powershell -NoProfile -ExecutionPolicy Bypass -File native\build.ps1 -Tests
+.\run.cmd
+
+# 검증된 CUDA 12.8 가상 환경에서 설치 EXE와 runtime ZIP 생성
+.\.venv\Scripts\python.exe packaging\build_native_windows.py --iscc "C:\path\to\ISCC.exe"
+```
+
+산출물은 `dist/windows-0.5.0/`입니다. 릴리스의 `runtime-manifest.json`은 ZIP별 크기·해시를 기록합니다. 설치 폴더의 `runtime-packages.txt`는 실제 포함된 패키지 버전을 기록합니다. 가상 환경에서 필요한 의존성을 추적해 복사하며 Qt·Blender·사용자 사진·모델 캐시는 포함하지 않습니다. runtime ZIP을 재사용해 설치기를 다시 컴파일할 때는 `--reuse-runtime`을 추가합니다.
+
+설치 검증은 Inno Setup의 `/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /NOICONS /DIR="테스트경로" /LOG="로그경로"`로 수행할 수 있습니다. 테스트 후 설치 폴더의 `unins000.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART`로 제거합니다.
+
+## 출처
+
+[오픈소스·모델·사진의 공식 출처와 사용 목적](docs/THIRD_PARTY.md)을 확인하세요.
+
+TripoSR·BioCLIP·CLIP·BLIP·U²-Net·Depth Anything V2 Small·RTMPose의 사전학습 모델을 사용합니다. 고정 리비전과 소스 라이선스는 [외부 소스 고지](vendor/C-NOTICES.md), `vendor/triposr/LICENSE` 및 각 배포 패키지의 라이선스에 있습니다.
+
+예제 사진: Uoaei1, [Vulpes vulpes Mallnitz 01.jpg](https://commons.wikimedia.org/wiki/File:Vulpes_vulpes_Mallnitz_01.jpg), [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/).
+
+---
+
+## English
+
+**AAAnimal Studio for Windows** turns an animal photo into a low-poly 3D model and exports GLB, STL, STEP, and 3MF. This is the dedicated Windows source repository. The [macOS project](https://github.com/HighDpsHotCat/aaanimal-studio) is maintained separately.
+
+### Install
+
+Download **[AAAnimalStudio-Setup-0.5.0-x64.exe](https://github.com/HighDpsHotCat/aaanimal-studio-windows/releases/download/v0.5.0/AAAnimalStudio-Setup-0.5.0-x64.exe)** from the [v0.5.0 release](https://github.com/HighDpsHotCat/aaanimal-studio-windows/releases/tag/v0.5.0).
+
+- Windows 10/11 x64. **Python, Visual Studio, and Blender are not required for installation.**
+- The installer downloads four runtime ZIPs from this Windows repository, verifies SHA-256, and installs the app. The runtime download is approximately 3.10 GB.
+- Alternatively, place all four runtime ZIPs next to the EXE; the installer reuses them without manual extraction.
+- Allow at least 12 GB for installation and temporary downloads, plus additional space for model weights downloaded on first use.
+- PyTorch 2.9.1 with CUDA 12.8 is included. A supported NVIDIA GPU accelerates inference; CPU execution is available but can be slow.
+- Launch AAAnimal Studio from the Start menu. Uninstall through Windows Settings. Generated models and model caches are preserved.
+- The installer is not code-signed. Windows may display an unknown-publisher warning. Release assets include `SHA256SUMS.txt`.
+
+### Use and limitations
+
+Open a photo or the included example, select export formats and print size, then generate a model. Drag to rotate and use the mouse wheel to zoom. Outputs are saved under `Documents/AAAnimal Studio` in a new folder for each operation. Existing GLB models can be exported without running AI again.
+
+The app uses a native C17/Win32 UI and OpenGL viewer, with neural inference in the bundled Python runtime. Triangle counts are selected automatically. Hidden geometry is estimated, not measured. STEP files contain faceted planar solids, not recovered CAD design history; STL is uncolored, and 3MF color support depends on the slicer and printer.
+
+### Build from source
+
+Install Visual Studio C++ Build Tools, Windows x64 Python 3.10, and Inno Setup 7.1.1. Run `setup_ai.cmd`, then `powershell -NoProfile -ExecutionPolicy Bypass -File native\build.ps1 -Tests`. Run the app with `run.cmd`.
+
+To build the installer with the tested CUDA environment:
+
+```powershell
+.\.venv\Scripts\python.exe packaging\build_native_windows.py --iscc "C:\path\to\ISCC.exe"
+```
+
+Output: `dist/windows-0.5.0/`. Use `--reuse-runtime` when rebuilding the installer with unchanged, verified runtime ZIPs. The installer downloads only from this repository. `runtime-packages.txt` records exact bundled dependency versions.
+
+See [open-source, model, and photo credits](docs/THIRD_PARTY.md) and [source/model notices](vendor/C-NOTICES.md).

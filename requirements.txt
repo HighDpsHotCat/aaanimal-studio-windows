@@ -1,0 +1,2 @@
+# Native Windows AI dependencies. The desktop UI is C and does not require Qt.
+-r ai/requirements.txt
